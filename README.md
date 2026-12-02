@@ -73,7 +73,7 @@ npm test                 # 12 harness checks, no key needed
 npm run eval:bias        # 62 bias checks, no key needed
 ```
 
-Locally with the real model: copy `.env.example` to `.env`, set `OPENROUTER_API_KEY`, then run `vercel dev` and open http://localhost:3000. To try the UI without a key, open `/?mock=1`. It runs the real validator and playtests in your browser, with canned designer replies.
+Locally with the real model: copy `.env.example` to `.env`, set `OPENROUTER_API_KEY`, then run `vercel dev` and open http://localhost:3000. With Claude Code installed and signed in, `node scripts/forge-local.mjs "your arena idea"` runs the same loop with Claude Opus as the designer. It prints each step and ends with a play link. No key is needed, and this only works on your own machine. To try the UI without a key, open `/?mock=1`. It runs the real validator and playtests in your browser, with canned designer replies.
 
 Deploy: `vercel env add OPENROUTER_API_KEY` and `vercel deploy --prod`. No build step, no dependencies. Node 22+.
 
