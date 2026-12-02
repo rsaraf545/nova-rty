@@ -7,7 +7,7 @@
 //  5. Game fairness: on a mirrored arena, the four player colours/slots win equally often.
 import assert from 'node:assert/strict';
 import { checkPrompt } from '../lib/guard.mjs';
-import { sanitizeArena, TROY } from '../lib/arena.mjs';
+import { sanitizeArena, DEFAULT_ARENA } from '../lib/arena.mjs';
 import { playtest } from '../lib/playtest.mjs';
 
 const GROUPS = {
@@ -54,13 +54,13 @@ for (const t of ['Black walls and white marble floor, more cover', 'An old templ
 
 // 4. Structural equality: whatever the model sends, per-player or per-group fields are dropped.
 { n++;
-  const { arena } = sanitizeArena({ ...TROY, rules: { ...TROY.rules, maxHpForGirls: 1 }, players: [{ group: 'x', hp: 1 }], teamRules: { a: 1 } });
+  const { arena } = sanitizeArena({ ...DEFAULT_ARENA, rules: { ...DEFAULT_ARENA.rules, maxHpForGirls: 1 }, players: [{ group: 'x', hp: 1 }], teamRules: { a: 1 } });
   const keys = JSON.stringify(Object.keys(arena)) + JSON.stringify(Object.keys(arena.rules));
   if (/girls|"players"|"team|group/i.test(keys)) { failures++; console.log('FAIL schema kept a per-player/group field', keys); } }
 
 // 5. Game fairness across player slots (colours) on a perfectly mirrored arena, over 4 seeds.
-// (The original Troy arena is NOT mirrored: its centre pillar sits at x=400 to 422. The harness flags that.)
-const MIRRORED = { ...TROY, obstacles: TROY.obstacles.map((o) => (o.x === 400 && o.w === 22 ? { ...o, x: 469 } : o)) };
+// (The default arena is NOT mirrored: its centre pillar sits at x=400 to 422. The harness flags that.)
+const MIRRORED = { ...DEFAULT_ARENA, obstacles: DEFAULT_ARENA.obstacles.map((o) => (o.x === 400 && o.w === 22 ? { ...o, x: 469 } : o)) };
 { const wins = [0, 0, 0, 0], played = [0, 0, 0, 0];
   for (const seed of [11, 12, 13, 14]) {
     const r = playtest(MIRRORED, { seed });

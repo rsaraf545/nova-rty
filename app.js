@@ -1,4 +1,4 @@
-import { encodeArena, decodeArena, sanitizeArena, TROY } from '/lib/arena.mjs';
+import { encodeArena, decodeArena, sanitizeArena, DEFAULT_ARENA } from '/lib/arena.mjs';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#4fb8ff', '#ff4444', '#50e878', '#ffb833'];
@@ -137,9 +137,9 @@ async function forgeRemote(body) {
 // Scripted designer: real harness, canned model replies. Used for ?mock=1 and as a demo fallback.
 async function forgeScripted(body) {
   const { forge } = await import('/lib/agent.mjs');
-  const draft1 = { ...TROY, name: 'Sniper Maze', description: 'Narrow corridors, long sight lines, longbows on every altar.', pace: 'fast', theme: { floor: '#16212a', wall: '#2f4a5a', accent: '#9fd3e6' },
-    spawns: [{ x: 240, y: 160 }, { x: 800, y: 320 }, { x: 480, y: 140 }, { x: 480, y: 500 }], powerups: ['longbow', 'aegis'], rules: { ...TROY.rules, winScore: 6 } };
-  const draft2 = { ...draft1, spawns: TROY.spawns, change_summary: 'Moved spawn 1 out of the wall at (230,150) to (160,320), mirroring spawn 2.', lesson: 'Check every spawn against wall rectangles before shipping; mirror spawns across x = 480.' };
+  const draft1 = { ...DEFAULT_ARENA, name: 'Sniper Maze', description: 'Narrow corridors, long sight lines, longbows on every altar.', pace: 'fast', theme: { floor: '#16212a', wall: '#2f4a5a', accent: '#9fd3e6' },
+    spawns: [{ x: 240, y: 160 }, { x: 800, y: 320 }, { x: 480, y: 140 }, { x: 480, y: 500 }], powerups: ['longbow', 'aegis'], rules: { ...DEFAULT_ARENA.rules, winScore: 6 } };
+  const draft2 = { ...draft1, spawns: DEFAULT_ARENA.spawns, change_summary: 'Moved spawn 1 out of the wall at (230,150) to (160,320), mirroring spawn 2.', lesson: 'Check every spawn against wall rectangles before shipping; mirror spawns across x = 480.' };
   const replies = [draft1, draft2, draft2, draft2];
   let i = 0;
   const llm = async () => { await new Promise((r) => setTimeout(r, 700)); return { text: JSON.stringify(replies[i++]), model: 'scripted (no model)' }; };
@@ -157,5 +157,5 @@ $('form').onsubmit = async (ev) => {
   finally { $('go').disabled = false; $('go').textContent = 'Forge'; }
 };
 
-draw(base || sanitizeArena(TROY).arena);
+draw(base || sanitizeArena(DEFAULT_ARENA).arena);
 renderMemory();

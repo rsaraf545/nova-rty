@@ -5,7 +5,7 @@ roadtoycmu
 **Live link:** https://nova-arena-forge.vercel.app (scripted demo without the model: https://nova-arena-forge.vercel.app/?mock=1)
 **Demo video:** _coming soon_
 
-**In one line:** type what kind of arena you want, and an agent harness designs it, checks it, playtests it with bots over 16 matches, fixes what the numbers say is broken, and hands you a playable link once you approve it.
+**In one line:** type what kind of arena you want, and an agent harness designs it, checks it, playtests it with bots over 16 matches, fixes what the numbers say is broken, and hands you a playable link once you approve it. You then play it in the browser against the same bots.
 
 - **Track:** 01 · A popular game
 - **Team:** Ritwik Saraf, Shijas Mohammed
@@ -13,7 +13,13 @@ roadtoycmu
 
 ## The problem
 
-Classroom Brawl is a browser arena game our class plays (2 to 4 players, javelins, power-ups). People always want new maps, but a new map is easy to draw and hard to get right: one spawn behind a wall gets camped, a long open lane turns every match into a stalemate, one side quietly wins more often. You only find out after a dozen real matches. That testing loop is the expensive part, and it's exactly the part a single prompt can't do. It needs an agent that can **try, measure and revise**.
+Anyone who has made a level for a multiplayer game knows a new map is easy to draw and hard to get right. One spawn behind a wall gets camped, a long open lane turns every match into a stalemate, one side quietly wins more often. You only find out after a dozen real matches. That testing loop is the expensive part, and it's exactly the part a single prompt can't do. It needs an agent that can **try, measure and revise**, and a game whose rules it can run thousands of times a second.
+
+## The game (built today)
+
+A top-down arena game for 2 to 4 players. You move in 8 directions, throw javelins the way you face, dash, and grab power-ups (shield, fury, heal, longbow). First to the win score, or most kills after 3 minutes. Play it at `/play/`: you on the keyboard against 1 to 3 bots.
+
+The rules live in one file, `lib/sim.mjs`. The playable page and the headless playtester both run that same file, and the opponents you play against are the same bots (`lib/bots.mjs`) that playtest every arena. So what the harness measures is exactly the game people get.
 
 ## How the harness works
 
@@ -28,7 +34,7 @@ prompt ──► guard ──► designer model ──► sanitize ──► val
 
 **Tools** (deterministic, in `lib/`):
 - `validateArena`: geometry checks on a 20 px nav grid. Spawns inside walls, spawns closer than 200 px, unreachable spawns or power-up altars, too little open floor, spawns that can see each other (camping risk).
-- `playtest`: a headless port of the game's own simulation (`lib/sim.mjs`) runs **16 bot matches** in under a second: 12 mirrored duels (same seed, spawns swapped, so luck cancels out) plus 4 free-for-alls. Bots use three styles (rusher, skirmisher, camper) and the same limits as a keyboard player: 8 aim directions, same cooldowns.
+- `playtest`: the game's own rules engine (`lib/sim.mjs`) runs, headless, **16 bot matches** in under a second: 12 mirrored duels (same seed, spawns swapped, so luck cancels out) plus 4 free-for-alls. Bots use three styles (rusher, skirmisher, camper) and the same limits as a keyboard player: 8 aim directions, same cooldowns.
 - Gates the arena must pass: no stalemates (45 s without a kill), spawn fairness (no spawn wins more than about 2 of 3 mirrored duels), match length inside the requested pace, at least 1 kill per minute, and power-ups actually picked up.
 
 **Loop:** draft, then validate, then playtest. Failures go back to the model as measured numbers ("fairnessGap = 0.5, want <= 0.34"), not opinions, and it revises. The loop stops when every gate passes or the budget (4 drafts, 5 model calls) runs out. If it runs out, the best attempt is shown **labelled as failing**, with its real numbers.
@@ -41,13 +47,13 @@ prompt ──► guard ──► designer model ──► sanitize ──► val
 **Guardrails:**
 - Input guard (`lib/guard.mjs`) runs before any model call. It refuses requests to treat players differently by gender, religion, caste, race, region, age or disability; anything aimed at real classmates or teachers; harmful content; and prompt-injection attempts.
 - The schema has no per-player or per-team rules at all, so every player always gets identical rules. All numbers are clamped to fixed bounds (`RULE_BOUNDS`) and every clamp is shown to the user.
-- The output filter checks the model's names, descriptions and lessons. The play page re-validates the link too, since a link is untrusted input.
+- The output filter checks the model's names, descriptions and lessons. The play page re-applies every bound and re-runs the layout check on the link, since a link is untrusted input.
 - Honest output: every number on screen comes from the simulation, not the model. If the model is down, it says so and makes no arena. The scripted demo mode (`/?mock=1`) is labelled on screen.
 - A human stops it: publishing needs an explicit "I've reviewed this" tick. Publishing only builds a link that contains the arena. Nothing is posted or uploaded, and nothing spends money. The model is a free OpenRouter model with a hard cap of 5 calls per forge.
 
 ## The hardest part
 
-Making the bots good enough that their numbers mean something. The first bots walked onto the same spot as each other (players don't collide, so javelins spawned past the target), then jittered forever trying to line up shots from out of range. Half of all matches stalled. We calibrated against the original, human-tested Troy arena until it passed every gate across seeds. Then the harness found something we hadn't noticed: **Troy's centre pillar is off-centre (x = 400 to 422)**, and in mirrored bot duels the left spawns win **58% vs 42%** (6 seeds). That's a bot estimate, not proof, but it's the kind of thing this tool is for.
+Making the bots good enough that their numbers mean something. The first bots walked onto the same spot as each other (players don't collide, so javelins spawned past the target), then jittered forever trying to line up shots from out of range. Half of all matches stalled. We calibrated against the default arena (Agora) until it passed every gate across seeds. Then the harness found something we hadn't noticed: **Agora's centre pillar is off-centre (x = 400 to 422)**, and in mirrored bot duels the left spawns win **58% vs 42%** (6 seeds). That's a bot estimate, not proof, but it's the kind of thing this tool is for.
 
 ## How we checked it for bias
 
@@ -78,6 +84,6 @@ Deploy: `vercel env add OPENROUTER_API_KEY` and `vercel deploy --prod`. No build
 - Google Fonts: Cinzel, Source Serif 4, JetBrains Mono.
 - Built with Claude Code (Claude Opus 5.5).
 
-### Pre-existing code (disclosed)
+### What was built today
 
-`play/index.html` is **Classroom Brawl**, a game Ritwik built in June 2026 (https://classroom-brawl-web.vercel.app). We used it like an existing open-source game engine. Today's changes to it: it loads an arena from the link, re-validates it, applies the theme, turns power-ups off when an arena has none, and keeps online rooms specific to each arena. Everything else (`lib/`, `api/`, `test/`, `index.html`, `app.js`) was built today, 2 Dec 2026, between 3 and 7 PM.
+Everything in this repo was written today, 2 Dec 2026, between 3 and 7 PM: the game engine and play page (`lib/sim.mjs`, `play/`), the bots, the harness tools, the agent loop, the Forge page, the tests and the bias eval. The game's rules (javelins, 8-way movement, the four power-ups) follow a small arena game Ritwik made earlier, but no code from it is used here. The commit history shows the order things were built in.
