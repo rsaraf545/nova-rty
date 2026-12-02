@@ -1,0 +1,11 @@
+{
+  "name": "nova-arena-forge",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node test/harness.test.mjs",
+    "eval:bias": "node test/bias.eval.mjs",
+    "dev": "vercel dev"
+  }
+}
