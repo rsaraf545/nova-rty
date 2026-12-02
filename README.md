@@ -19,6 +19,10 @@ Anyone who has made a level for a multiplayer game knows a new map is easy to dr
 
 A top-down arena game for 2 to 4 players. You move in 8 directions, throw javelins the way you face, dash, and grab power-ups (shield, fury, heal, longbow). First to the win score, or most kills after 3 minutes. Play it at `/play/`: you on the keyboard against 1 to 3 bots.
 
+**Terrain:** ponds and deep water block walking, but javelins fly over them. Fire can be crossed but burns 1 HP every 40 ticks; a shield blocks the burn. Bots path around both. The Forge designer can place them, and the playtests measure them like walls.
+
+**Rounds get tougher:** a game is a series of 6 rounds. Each new round adds four ponds or four fires, mirrored on both axes so no spawn gets the worse side. After that the hazards spread, and the game speeds up once nothing more fits. Every round's layout goes through the validator, so no spawn or altar gets cut off. Add `&watch=1` to a play link to watch four bots run the series, and `&to=10` to change the win score.
+
 The rules live in one file, `lib/sim.mjs`. The playable page and the headless playtester both run that same file, and the opponents you play against are the same bots (`lib/bots.mjs`) that playtest every arena. So what the harness measures is exactly the game people get.
 
 ## How the harness works

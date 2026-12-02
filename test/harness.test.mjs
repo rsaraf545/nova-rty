@@ -29,6 +29,23 @@ assert.deepEqual(decodeArena(encodeArena(DEFAULT_ARENA)), sanitizeArena(DEFAULT_
 // Determinism: same seed, same numbers.
 assert.deepEqual({ ...playtest(DEFAULT_ARENA, { seed: 5 }).metrics, ms: 0 }, { ...playtest(DEFAULT_ARENA, { seed: 5 }).metrics, ms: 0 }); ok('playtests are reproducible');
 
+// Hazards: water blocks walking but not javelins; fire burns; rounds stay valid and get tougher.
+{ const { makeMatch, step } = await import('../lib/sim.mjs'); const { nextRound } = await import('../lib/rounds.mjs');
+  const pond = sanitizeArena({ ...DEFAULT_ARENA, obstacles: [], hazards: [{ type: 'water', x: 300, y: 280, w: 60, h: 80 }] }).arena;
+  const m = makeMatch(pond, 2); const p = m.players[0]; Object.assign(p, { x: 260, y: 320 }); p.keys.right = true;
+  for (let i = 0; i < 60; i++) step(m);
+  assert.ok(p.x < 300 - 15, `player walked into water (x=${p.x})`);
+  p.keys.right = false; p.keys.aim = 0; p.keys.shoot = true; step(m); p.keys.shoot = false;
+  for (let i = 0; i < 12; i++) step(m);
+  assert.ok(m.bullets.some((b) => b.x > 360), 'javelin flew over the water'); ok('water blocks walking but not javelins');
+  const lava = sanitizeArena({ ...DEFAULT_ARENA, obstacles: [], hazards: [{ type: 'fire', x: 200, y: 280, w: 80, h: 80 }] }).arena;
+  const f = makeMatch(lava, 2); Object.assign(f.players[0], { x: 240, y: 320, invulnTimer: 0 }); const hp0 = f.players[0].hp;
+  for (let i = 0; i < 81; i++) step(f);
+  assert.equal(f.players[0].hp, hp0 - 2); ok('fire burns 1 hp per 40 ticks');
+  let a = DEFAULT_ARENA, n0 = 0;
+  for (let r = 2; r <= 6; r++) { a = nextRound(a, r, 3).arena; assert.ok(validateArena(a).ok, `round ${r} invalid`); assert.ok((a.hazards?.length || 0) >= n0); n0 = a.hazards.length; }
+  assert.ok(n0 >= 8, 'rounds added hazards'); ok(`rounds 2-6 add hazards (${n0}) and stay valid`); }
+
 // The loop: a scripted model sends a broken draft, gets the validator errors back, then fixes it.
 async function run(script, input = { prompt: 'a fair arena' }) {
   const events = [], seen = [];

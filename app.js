@@ -1,4 +1,5 @@
 import { encodeArena, decodeArena, sanitizeArena, DEFAULT_ARENA } from '/lib/arena.mjs';
+import { drawHazards } from '/lib/draw.mjs';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#4fb8ff', '#ff4444', '#50e878', '#ffb833'];
@@ -31,6 +32,7 @@ function draw(a) {
   c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1;
   for (let x = 0; x <= 960; x += 64) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 640); c.stroke(); }
   for (let y = 0; y <= 640; y += 64) { c.beginPath(); c.moveTo(0, y); c.lineTo(960, y); c.stroke(); }
+  drawHazards(c, a.hazards);
   for (const o of a.obstacles) { c.fillStyle = a.theme.wall; c.fillRect(o.x, o.y, o.w, o.h); c.strokeStyle = a.theme.accent; c.lineWidth = 1.5; c.strokeRect(o.x + 0.75, o.y + 0.75, o.w - 1.5, o.h - 1.5); }
   for (const p of a.altars) { c.fillStyle = a.theme.accent; c.beginPath(); c.moveTo(p.x, p.y - 9); c.lineTo(p.x + 9, p.y); c.lineTo(p.x, p.y + 9); c.lineTo(p.x - 9, p.y); c.closePath(); c.fill(); }
   a.spawns.forEach((p, i) => {

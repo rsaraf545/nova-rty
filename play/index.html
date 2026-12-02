@@ -42,6 +42,8 @@
 <script type="module">
 import { decodeArena, DEFAULT_ARENA, sanitizeArena, W, H, P_RADIUS } from '/lib/arena.mjs';
 import { makeMatch, step, rng } from '/lib/sim.mjs';
+import { nextRound } from '/lib/rounds.mjs';
+import { drawHazards } from '/lib/draw.mjs';
 import { buildGrid } from '/lib/nav.mjs';
 import { makeBrain, think, STYLES } from '/lib/bots.mjs';
 import { validateArena } from '/lib/validate.mjs';
@@ -49,7 +51,7 @@ import { validateArena } from '/lib/validate.mjs';
 const COLORS = ['#4fb8ff', '#ff4444', '#50e878', '#ffb833'];
 let NAMES = ['YOU', 'BOT 1', 'BOT 2', 'BOT 3'];
 const PU = { aegis: ['#5599ff', 'SHIELD'], ares: ['#ff6a2a', 'FURY'], ambrosia: ['#44dd88', 'HEAL'], longbow: ['#ffdd00', 'LONGBOW'] };
-const TIME_LIMIT = 180 * 60, COUNTDOWN = 180;
+const TIME_LIMIT = 180 * 60, COUNTDOWN = 180, MAX_ROUNDS = 6;
 const $ = (id) => document.getElementById(id);
 
 // Arena comes from the link (#arena=...). decodeArena re-applies every guardrail bound.
@@ -63,8 +65,9 @@ const v = validateArena(arena);
 if (!v.ok) { $('warn').hidden = false; $('warn').textContent = `Warning: this arena failed the layout check (${v.errors[0]}).`; }
 document.title = `${arena.name} · Arena Forge`;
 $('title').textContent = arena.name;
-$('desc').textContent = `${arena.description || ''} First to ${arena.rules.winScore}.`;
-const grid = buildGrid(arena);
+$('desc').textContent = `${arena.description || ''} First to ${arena.rules.winScore}, ${MAX_ROUNDS} rounds. Every round adds ponds or fire.`;
+const baseArena = arena;
+let grid = buildGrid(arena), round = 1, series = [0, 0, 0, 0];
 
 let bots = 3;
 document.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => { bots = +b.dataset.n; document.querySelectorAll('[data-n]').forEach((x) => x.classList.toggle('on', x === b)); });
@@ -73,21 +76,32 @@ document.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => { bots = 
 const held = new Set(), tapped = new Set(); // tapped: keys pressed since the last tick, so quick taps still count
 const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'shoot', KeyJ: 'shoot', ShiftLeft: 'dash', ShiftRight: 'dash', KeyK: 'dash', ' ': 'shoot', w: 'up', a: 'left', s: 'down', d: 'right', j: 'shoot', k: 'dash', Shift: 'dash' };
 const keyOf = (e) => KEYMAP[e.code] || KEYMAP[e.key] || KEYMAP[String(e.key).toLowerCase()];
-addEventListener('keydown', (e) => { const k = keyOf(e); if (k) { held.add(k); tapped.add(k); if (game) e.preventDefault(); } if (e.code === 'Enter' && !$('ov').hidden) start(); });
+addEventListener('keydown', (e) => { const k = keyOf(e); if (k) { held.add(k); tapped.add(k); if (game) e.preventDefault(); } if (e.code === 'Enter' && !$('ov').hidden) go(); });
 addEventListener('keyup', (e) => { const k = keyOf(e); if (k) held.delete(k); });
 addEventListener('blur', () => held.clear());
 
 let game = null, fx = [];
+// A series: round 1 is the arena as published; each next round is tougher (lib/rounds.mjs).
 function start(watch = false) {
+  arena = baseArena; grid = buildGrid(arena); round = 1; series = [0, 0, 0, 0];
+  launch(watch, 'Round 1');
+}
+function advance() {
+  const r = nextRound(arena, round + 1, (Math.random() * 1e9) | 0);
+  arena = r.arena; grid = buildGrid(arena); round++;
+  launch(game.watch, `Round ${round}: ${r.change}`);
+}
+function go() { if (game?.over && round < MAX_ROUNDS) advance(); else start(game?.watch); }
+function launch(watch, banner) {
   const n = watch ? 4 : bots + 1;
   NAMES = watch ? ['BOT 1', 'BOT 2', 'BOT 3', 'BOT 4'] : ['YOU', 'BOT 1', 'BOT 2', 'BOT 3'];
   const match = makeMatch(arena, n, (Math.random() * 1e9) | 0);
   const r = rng((Math.random() * 1e9) | 0);
   // Watching: every slot is a bot and there's no 3-minute cap, so the match runs to the win score.
-  game = { watch, match, brains: match.players.map((_, i) => (watch || i ? makeBrain(STYLES[(watch ? i : i - 1) % STYLES.length], r) : null)), countdown: COUNTDOWN, tick: 0, over: null };
+  game = { watch, match, brains: match.players.map((_, i) => (watch || i ? makeBrain(STYLES[(watch ? i : i - 1) % STYLES.length], r) : null)), countdown: COUNTDOWN, tick: 0, over: null, banner };
   fx = []; $('ov').hidden = true; $('cv').focus();
 }
-$('start').onclick = () => start(game?.watch);
+$('start').onclick = go;
 $('watch').onclick = () => start(true);
 if (/[#&]watch=1/.test(location.hash)) start(true);
 
@@ -100,7 +114,7 @@ function update() {
   tapped.clear();
   m.players.forEach((p, i) => { if (g.brains[i]) think(g.brains[i], p, m, grid); });
   for (const e of step(m)) {
-    if (e.t === 'death') { const p = m.players[e.victim - 1]; burst(p.x, p.y, COLORS[e.victim - 1]); fx.push({ text: `${NAMES[e.killer - 1]} took down ${NAMES[e.victim - 1]}`, color: COLORS[e.killer - 1], life: 150 }); }
+    if (e.t === 'death') { const p = m.players[e.victim - 1]; burst(p.x, p.y, COLORS[e.victim - 1]); fx.push(e.killer ? { text: `${NAMES[e.killer - 1]} took down ${NAMES[e.victim - 1]}`, color: COLORS[e.killer - 1], life: 150 } : { text: `${NAMES[e.victim - 1]} burned`, color: '#f28a2e', life: 150 }); }
     if (e.t === 'pickup') { const p = m.players[e.id - 1]; fx.push({ x: p.x, y: p.y - 24, float: PU[e.type][1], color: PU[e.type][0], life: 50 }); }
   }
   g.tick++;
@@ -110,10 +124,14 @@ function update() {
 }
 function burst(x, y, color) { for (let i = 0; i < 18; i++) { const a = Math.random() * 6.283, s = 1 + Math.random() * 3; fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, color, life: 30, spark: true }); } }
 function showEnd() {
-  const w = game.over;
-  $('title').textContent = w === 'draw' ? 'Draw' : w.id === 1 && !game.watch ? 'You win' : `${NAMES[w.id - 1]} wins`;
-  $('desc').textContent = `Score: ${game.match.players.map((p, i) => `${NAMES[i]} ${p.score}`).join(' · ')}`;
-  $('start').textContent = 'Play again'; $('ov').hidden = false;
+  const w = game.over, last = round >= MAX_ROUNDS;
+  if (w !== 'draw') series[w.id - 1]++;
+  const who = (id) => (id === 1 && !game.watch ? 'You' : NAMES[id - 1]);
+  $('title').textContent = `Round ${round}: ${w === 'draw' ? 'Draw' : `${who(w.id)} win${who(w.id) === 'You' ? '' : 's'}`}`;
+  const best = Math.max(...series), champs = game.match.players.filter((_, i) => series[i] === best).map((p) => who(p.id));
+  $('desc').textContent = `Score: ${game.match.players.map((p, i) => `${NAMES[i]} ${p.score}`).join(' · ')}. Rounds won: ${game.match.players.map((p, i) => `${NAMES[i]} ${series[i]}`).join(' · ')}.${last ? ` Series over: ${champs.join(' and ')} ${champs.length > 1 || champs[0] === 'You' ? 'win' : 'wins'}.` : ''}`;
+  $('start').textContent = last ? 'New series' : `Round ${round + 1}`; $('ov').hidden = false;
+  if (game.watch && !last) setTimeout(() => { if (game.over && !$('ov').hidden) advance(); }, 3500); // watching: rounds run on their own
 }
 
 // Render
@@ -127,6 +145,7 @@ function draw() {
   c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 1;
   for (let x = 0; x <= W; x += 64) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
   for (let y = 0; y <= H; y += 64) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+  drawHazards(c, arena.hazards, performance.now() / 1000);
   for (const a of arena.altars) { c.strokeStyle = t.accent + '66'; c.lineWidth = 1.5; c.beginPath(); c.arc(a.x, a.y, 14, 0, 6.283); c.stroke(); }
   for (const o of arena.obstacles) { c.fillStyle = t.wall; c.fillRect(o.x, o.y, o.w, o.h); c.strokeStyle = t.accent + 'aa'; c.lineWidth = 1.5; c.strokeRect(o.x + 0.75, o.y + 0.75, o.w - 1.5, o.h - 1.5); }
   c.strokeStyle = t.accent; c.lineWidth = 2; c.strokeRect(1, 1, W - 2, H - 2);
@@ -149,10 +168,10 @@ function draw() {
     c.textAlign = 'left'; c.font = '700 15px "JetBrains Mono"';
     let x = 14; m.players.forEach((p, i) => { c.fillStyle = COLORS[i]; const s = `${NAMES[i]} ${p.score}`; c.fillText(s, x, 24); x += c.measureText(s).width + 22; });
     const left = (g.watch ? g.tick : Math.max(0, TIME_LIMIT - g.tick)) / 60; // watching: show elapsed time
-    c.textAlign = 'right'; c.fillStyle = '#e8d4a0'; c.fillText(`${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} · first to ${arena.rules.winScore}`, W - 14, 24);
+    c.textAlign = 'right'; c.fillStyle = '#e8d4a0'; c.fillText(`Round ${round}/${MAX_ROUNDS} · ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} · first to ${arena.rules.winScore}`, W - 14, 24);
     const me = m.players[0];
     if (!g.watch && !me.alive) { c.textAlign = 'center'; c.fillStyle = '#e8d4a0'; c.font = '700 20px "JetBrains Mono"'; c.fillText(`Respawning in ${Math.ceil(me.respawnTimer / 60)}`, W / 2, H / 2 + 60); }
-    if (g.countdown > 0) { c.textAlign = 'center'; c.fillStyle = '#c8a85a'; c.font = '700 96px Cinzel'; c.fillText(Math.ceil(g.countdown / 60), W / 2, H / 2 + 30); }
+    if (g.countdown > 0) { c.textAlign = 'center'; c.fillStyle = '#c8a85a'; c.font = '700 96px Cinzel'; c.fillText(Math.ceil(g.countdown / 60), W / 2, H / 2 + 30); c.font = '700 22px "JetBrains Mono"'; c.fillStyle = '#e8d4a0'; c.fillText(g.banner, W / 2, H / 2 - 70); }
   }
   let ty = 50;
   fx = fx.filter((f) => f.life-- > 0);
