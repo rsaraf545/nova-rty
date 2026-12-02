@@ -34,10 +34,10 @@ prompt ──► guard ──► designer model ──► sanitize ──► val
 
 **Tools** (deterministic, in `lib/`):
 - `validateArena`: geometry checks on a 20 px nav grid. Spawns inside walls, spawns closer than 200 px, unreachable spawns or power-up altars, too little open floor, spawns that can see each other (camping risk).
-- `playtest`: the game's own rules engine (`lib/sim.mjs`) runs, headless, **16 bot matches** in under a second: 12 mirrored duels (same seed, spawns swapped, so luck cancels out) plus 4 free-for-alls. Bots use three styles (rusher, skirmisher, camper) and the same limits as a keyboard player: 8 aim directions, same cooldowns.
-- Gates the arena must pass: no stalemates (45 s without a kill), spawn fairness (no spawn wins more than about 2 of 3 mirrored duels), match length inside the requested pace, at least 1 kill per minute, and power-ups actually picked up.
+- `playtest`: the game's own rules engine (`lib/sim.mjs`) runs, headless, **52 bot matches** in a few seconds: 48 mirrored duels (same seed, spawns swapped, so luck cancels out) plus 4 free-for-alls. Bots use three styles (rusher, skirmisher, camper) and the same limits as a keyboard player: 8 aim directions, same cooldowns.
+- Gates the arena must pass: no stalemates (45 s without a kill), spawn fairness (no spawn wins further from 50% than chance explains over its 24 mirrored duels; small samples used to fail fair maps on lucky streaks, see below), match length inside the requested pace, at least 1 kill per minute, and power-ups actually picked up.
 
-**Loop:** draft, then validate, then playtest. Failures go back to the model as measured numbers ("fairnessGap = 0.5, want <= 0.34"), not opinions, and it revises. The loop stops when every gate passes or the budget (4 drafts, 5 model calls) runs out. If it runs out, the best attempt is shown **labelled as failing**, with its real numbers.
+**Loop:** draft, then validate, then playtest. Failures go back to the model as measured numbers ("fairnessGap = 0.62, want <= 0.48"), not opinions, and it revises. The loop stops when every gate passes or the budget (4 drafts, 5 model calls) runs out. If it runs out, the best attempt is shown **labelled as failing**, with its real numbers.
 
 **Memory:**
 - Built-in lessons from calibrating the bots (`BUILTIN_LESSONS` in `lib/agent.mjs`).
@@ -54,6 +54,8 @@ prompt ──► guard ──► designer model ──► sanitize ──► val
 ## The hardest part
 
 Making the bots good enough that their numbers mean something. The first bots walked onto the same spot as each other (players don't collide, so javelins spawned past the target), then jittered forever trying to line up shots from out of range. Half of all matches stalled. We calibrated against the default arena (Agora) until it passed every gate across seeds. Then the harness found something we hadn't noticed: **Agora's centre pillar is off-centre (x = 400 to 422)**, and in mirrored bot duels the left spawns win **58% vs 42%** (6 seeds). That's a bot estimate, not proof, but it's the kind of thing this tool is for.
+
+The first real runs with Claude Opus showed the other side of that problem. Opus mirrored its maps exactly on both axes, and the fairness check still failed them. With only 6 duels per spawn, a fair map loses 5 of 6 by luck about 4 times in 10. Opus worked that out from the numbers in its own revision notes. The check now runs 24 duels per spawn pair, and a spawn fails only when its win rate is further from 50% than chance explains for that many games. The trade-off: subtle biases like the 58/42 pillar need more games than one playtest runs to show up.
 
 ## How we checked it for bias
 

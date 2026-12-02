@@ -12,7 +12,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let iterations = []; // [{ arena, validation, report }]
 let shown = 0, base = null, finalArena = null;
 const MOCK = new URLSearchParams(location.search).has('mock');
-if (MOCK) $('mock').hidden = false, $('mock').textContent = 'SCRIPTED DESIGNER: canned drafts stand in for the model. Validation and the 16 bot playtests are real and run in your browser.';
+if (MOCK) $('mock').hidden = false, $('mock').textContent = 'SCRIPTED DESIGNER: canned drafts stand in for the model. Validation and the 52 bot playtests are real and run in your browser.';
 
 // Remix: #remix=<code>
 const rm = location.hash.match(/remix=([\w-]+)/);
