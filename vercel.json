@@ -1,0 +1,5 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": { "api/forge.mjs": { "maxDuration": 300 } },
+  "headers": [{ "source": "/lib/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=300" }] }]
+}

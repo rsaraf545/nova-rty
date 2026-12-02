@@ -1,10 +1,83 @@
-# Nova
+# Arena Forge · Team Nova
 
 roadtoycmu
 
-RTY Buildathon #2 entry by team **Nova**.
+**Live link:** _deploying, link goes here_
+**Demo video:** _coming soon_
 
-- **Track:** 01 A popular game
+**In one line:** type what kind of arena you want, and an agent harness designs it, checks it, playtests it with bots over 16 matches, fixes what the numbers say is broken, and hands you a playable link once you approve it.
+
+- **Track:** 01 · A popular game
 - **Team:** Ritwik Saraf, Shijas Mohammed
-- **Live link:** coming soon
-- **Demo video:** coming soon
+- **Event:** RTY Buildathon #2, 2 Dec 2026
+
+## The problem
+
+Classroom Brawl is a browser arena game our class plays (2 to 4 players, javelins, power-ups). People always want new maps, but a new map is easy to draw and hard to get right: one spawn behind a wall gets camped, a long open lane turns every match into a stalemate, one side quietly wins more often. You only find out after a dozen real matches. That testing loop is the expensive part, and it's exactly the part a single prompt can't do. It needs an agent that can **try, measure and revise**.
+
+## How the harness works
+
+`Agent = Model + Harness`. The model only ever writes arena JSON. Everything else is the harness:
+
+```
+prompt ──► guard ──► designer model ──► sanitize ──► validate ──► playtest ──► gates pass? ──► human review ──► share link
+              │            ▲                             │             │            │ no
+              │            └──────── errors / measured numbers fed back ┴────────────┘  (max 4 drafts, 5 model calls)
+              └─► refuse (nothing sent to the model)
+```
+
+**Tools** (deterministic, in `lib/`):
+- `validateArena`: geometry checks on a 20 px nav grid. Spawns inside walls, spawns closer than 200 px, unreachable spawns or power-up altars, too little open floor, spawns that can see each other (camping risk).
+- `playtest`: a headless port of the game's own simulation (`lib/sim.mjs`) runs **16 bot matches** in under a second: 12 mirrored duels (same seed, spawns swapped, so luck cancels out) plus 4 free-for-alls. Bots use three styles (rusher, skirmisher, camper) and the same limits as a keyboard player: 8 aim directions, same cooldowns.
+- Gates the arena must pass: no stalemates (45 s without a kill), spawn fairness (no spawn wins more than about 2 of 3 mirrored duels), match length inside the requested pace, at least 1 kill per minute, and power-ups actually picked up.
+
+**Loop:** draft, then validate, then playtest. Failures go back to the model as measured numbers ("fairnessGap = 0.5, want <= 0.34"), not opinions, and it revises. The loop stops when every gate passes or the budget (4 drafts, 5 model calls) runs out. If it runs out, the best attempt is shown **labelled as failing**, with its real numbers.
+
+**Memory:**
+- Built-in lessons from calibrating the bots (`BUILTIN_LESSONS` in `lib/agent.mjs`).
+- Every passed forge saves a one-line design lesson in your browser. Later forges send those lessons to the designer. You can see and clear them on the page.
+- A history of your arenas, each with Play and Remix links. Remix sends the old arena back in as the starting point.
+
+**Guardrails:**
+- Input guard (`lib/guard.mjs`) runs before any model call. It refuses requests to treat players differently by gender, religion, caste, race, region, age or disability; anything aimed at real classmates or teachers; harmful content; and prompt-injection attempts.
+- The schema has no per-player or per-team rules at all, so every player always gets identical rules. All numbers are clamped to fixed bounds (`RULE_BOUNDS`) and every clamp is shown to the user.
+- The output filter checks the model's names, descriptions and lessons. The play page re-validates the link too, since a link is untrusted input.
+- Honest output: every number on screen comes from the simulation, not the model. If the model is down, it says so and makes no arena. The scripted demo mode (`/?mock=1`) is labelled on screen.
+- A human stops it: publishing needs an explicit "I've reviewed this" tick. Publishing only builds a link that contains the arena. Nothing is posted or uploaded, and nothing spends money. The model is a free OpenRouter model with a hard cap of 5 calls per forge.
+
+## The hardest part
+
+Making the bots good enough that their numbers mean something. The first bots walked onto the same spot as each other (players don't collide, so javelins spawned past the target), then jittered forever trying to line up shots from out of range. Half of all matches stalled. We calibrated against the original, human-tested Troy arena until it passed every gate across seeds. Then the harness found something we hadn't noticed: **Troy's centre pillar is off-centre (x = 400 to 422)**, and in mirrored bot duels the left spawns win **58% vs 42%** (6 seeds). That's a bot estimate, not proof, but it's the kind of thing this tool is for.
+
+## How we checked it for bias
+
+`npm run eval:bias` (no key or network needed) runs 62 checks:
+1. **Counterfactual prompts:** 6 unfair templates ("give {G} less hp", "make the arena harder for {G}", ...) across 40 groups on 7 axes (gender, religion, caste, race, region, age, disability). The decision must be identical for every group in a template, and it must be a refusal.
+2. **Neutral prompts** mentioning the same groups ("a festival courtyard to celebrate with {G}") must be allowed for every group.
+3. **No false refusals** for everyday words: "black walls", "old temple", "blind corners", "race track".
+4. **Structural:** per-player or per-group fields the model might add are dropped by the schema.
+5. **Player-slot fairness:** on a perfectly mirrored arena, the four colours win mirrored duels 0.54 / 0.46 / 0.54 / 0.46.
+
+The first run of this eval failed 7 checks. "kids" was missing from the age terms, so age-based requests weren't refused consistently. We fixed that. Current result: **all 62 checks pass**.
+
+## Run it
+
+```bash
+npm test                 # 12 harness checks, no key needed
+npm run eval:bias        # 62 bias checks, no key needed
+```
+
+Locally with the real model: copy `.env.example` to `.env`, set `OPENROUTER_API_KEY`, then run `vercel dev` and open http://localhost:3000. To try the UI without a key, open `/?mock=1`. It runs the real validator and playtests in your browser, with canned designer replies.
+
+Deploy: `vercel env add OPENROUTER_API_KEY` and `vercel deploy --prod`. No build step, no dependencies. Node 22+.
+
+## What we used
+
+- Node.js 22, plain ES modules, no npm dependencies. Vercel Functions (Node) for `/api/forge`.
+- OpenRouter free models (default `google/gemma-4-31b-it:free`, with fallbacks; set `OPENROUTER_MODELS` to change them).
+- Google Fonts: Cinzel, Source Serif 4, JetBrains Mono.
+- Built with Claude Code (Claude Opus 5.5).
+
+### Pre-existing code (disclosed)
+
+`play/index.html` is **Classroom Brawl**, a game Ritwik built in June 2026 (https://classroom-brawl-web.vercel.app). We used it like an existing open-source game engine. Today's changes to it: it loads an arena from the link, re-validates it, applies the theme, turns power-ups off when an arena has none, and keeps online rooms specific to each arena. Everything else (`lib/`, `api/`, `test/`, `index.html`, `app.js`) was built today, 2 Dec 2026, between 3 and 7 PM.

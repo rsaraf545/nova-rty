@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arena Forge · Classroom Brawl</title>
+<meta name="description" content="Describe an arena. Agents build it, playtest it with bots, and fix it until it's fair and fun. You decide when it ships.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #120e09; --panel: #1a140c; --line: #3a2f20; --text: #e8d4a0; --muted: #a8956c;
+    --gold: #c8a85a; --pass: #8fc77a; --fail: #e0735a; --warn: #e0b15a;
+    --serif: 'Source Serif 4', Georgia, serif; --display: 'Cinzel', Georgia, serif; --mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 var(--serif); }
+  a { color: var(--gold); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 32px 24px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 20px; }
+  h1 { font: 700 40px/1.1 var(--display); letter-spacing: 3px; margin: 0; color: var(--gold); }
+  h2 { font: 600 15px/1.2 var(--display); letter-spacing: 2px; text-transform: uppercase; color: var(--gold); margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 8px 0 0; max-width: 62ch; }
+  .grid { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 32px; margin-top: 28px; }
+  section { border-top: 1px solid var(--line); padding-top: 16px; margin-bottom: 28px; }
+  section:first-child { border-top: 0; padding-top: 0; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  textarea { width: 100%; min-height: 120px; resize: vertical; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 12px; font: 16px/1.5 var(--serif); }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+  .chip { background: none; border: 1px solid var(--line); color: var(--muted); padding: 5px 10px; font: 14px var(--serif); cursor: pointer; }
+  .chip:hover { color: var(--text); border-color: var(--muted); }
+  .btn { background: var(--gold); color: #1a140c; border: 0; padding: 11px 22px; font: 700 14px var(--display); letter-spacing: 2px; cursor: pointer; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.ghost { background: none; color: var(--gold); border: 1px solid var(--gold); }
+  .remix { border-left: 3px solid var(--gold); padding: 6px 12px; margin-bottom: 12px; color: var(--muted); }
+  ol.log { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; border-left: 1px solid var(--line); }
+  ol.log li { padding: 6px 0 6px 14px; font-size: 15px; }
+  ol.log .ph { font: 600 11px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--gold); margin-right: 8px; }
+  ol.log .it { font: 11px var(--mono); color: var(--muted); }
+  .empty { color: var(--muted); font-style: italic; }
+  .stage { background: var(--panel); border: 1px solid var(--line); }
+  canvas { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; }
+  .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); }
+  .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 8px 14px; font: 13px var(--mono); cursor: pointer; }
+  .tabs button[aria-selected="true"] { color: var(--text); border-color: var(--gold); }
+  .meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 15px; }
+  .meta strong { font-family: var(--display); letter-spacing: 1px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  td, th { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font: 600 12px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .num { font: 14px var(--mono); font-variant-numeric: tabular-nums; }
+  .tag { font: 700 11px var(--mono); letter-spacing: 1px; padding: 2px 6px; border: 1px solid; }
+  .tag.pass { color: var(--pass); } .tag.fail { color: var(--fail); } .tag.warn { color: var(--warn); }
+  .cols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 28px; margin-top: 20px; }
+  ul.plain { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 15px; }
+  .final { border: 1px solid var(--line); border-left: 3px solid var(--gold); padding: 16px 18px; margin-top: 20px; }
+  .final.failed { border-left-color: var(--warn); } .final.refused { border-left-color: var(--fail); }
+  .final h3 { font: 700 18px var(--display); margin: 0 0 6px; letter-spacing: 1px; }
+  .approve { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0; }
+  .approve input { width: 18px; height: 18px; margin-top: 4px; accent-color: var(--gold); }
+  .linkrow { display: flex; gap: 8px; margin-top: 10px; }
+  .linkrow input { flex: 1; min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 9px; font: 13px var(--mono); }
+  .note { color: var(--muted); font-size: 14px; }
+  details summary { cursor: pointer; color: var(--muted); }
+  .hist li { margin: 4px 0; }
+  .banner { background: var(--warn); color: #1a140c; padding: 8px 24px; font: 700 13px var(--mono); letter-spacing: 1px; text-align: center; }
+  footer { border-top: 1px solid var(--line); margin-top: 32px; padding-top: 16px; color: var(--muted); font-size: 14px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 860px) { .grid, .cols { grid-template-columns: 1fr; } h1 { font-size: 30px; } .wrap { padding: 20px 16px 40px; } }
+</style>
+</head>
+<body>
+<div class="banner" id="mock" hidden>MOCK DATA: demo of the UI only, no model or playtest ran</div>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Arena Forge</h1>
+      <p class="sub">Describe an arena. Agents build it, playtest it with bots, and fix it until it's fair and fun. You decide when it ships.</p>
+    </div>
+    <a href="/play/">Play the original Classroom Brawl</a>
+  </header>
+
+  <div class="grid">
+    <div>
+      <section aria-labelledby="h-prompt">
+        <h2 id="h-prompt">1 · Describe it</h2>
+        <div class="remix" id="remix" hidden></div>
+        <form id="form">
+          <label for="prompt">What kind of arena?</label>
+          <textarea id="prompt" maxlength="600" placeholder="A tight maze with sniper power-ups and quick games" required></textarea>
+          <div class="examples" id="examples" aria-label="Example prompts"></div>
+          <button class="btn" id="go" type="submit">Forge</button>
+        </form>
+      </section>
+      <section aria-labelledby="h-log">
+        <h2 id="h-log">2 · Watch the agents</h2>
+        <ol class="log" id="log" aria-live="polite"><li class="empty">Nothing yet. The loop: guard, design, validate, playtest, revise.</li></ol>
+      </section>
+      <section aria-labelledby="h-mem">
+        <h2 id="h-mem">Memory</h2>
+        <details id="mem"><summary>What the agent has learned (<span id="memcount">0</span>)</summary>
+          <ul class="plain" id="memlist"></ul>
+          <button class="chip" id="forget" type="button">Forget lessons</button>
+        </details>
+        <details id="histwrap" style="margin-top:10px"><summary>Your arenas (<span id="histcount">0</span>)</summary>
+          <ul class="plain hist" id="hist"></ul>
+        </details>
+      </section>
+    </div>
+
+    <div>
+      <section aria-labelledby="h-arena">
+        <h2 id="h-arena">3 · Review the result</h2>
+        <div class="stage">
+          <div class="tabs" id="tabs" role="tablist" aria-label="Iterations"></div>
+          <canvas id="cv" width="960" height="640" aria-label="Arena preview"></canvas>
+          <div class="meta"><span><strong id="aname">Troy</strong> <span id="adesc" class="note">The original arena. Forge one to see it here.</span></span><span class="num" id="arules"></span></div>
+        </div>
+        <div class="cols">
+          <div>
+            <h2>Playtest checks</h2>
+            <table id="gates"><tbody><tr><td class="empty">Run a forge to see bot playtest results.</td></tr></tbody></table>
+          </div>
+          <div>
+            <h2>Measured</h2>
+            <table id="metrics"><tbody></tbody></table>
+            <div id="val"></div>
+          </div>
+        </div>
+        <div id="final" hidden></div>
+      </section>
+    </div>
+  </div>
+
+  <footer>roadtoycmu · Team Nova · RTY Buildathon #2 · Built on Classroom Brawl. Every number on this page comes from simulated bot matches, not from the model.</footer>
+</div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
