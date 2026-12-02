@@ -2,7 +2,7 @@
 
 roadtoycmu
 
-**Live link:** _deploying, link goes here_
+**Live link:** https://nova-arena-forge.vercel.app (scripted demo without the model: https://nova-arena-forge.vercel.app/?mock=1)
 **Demo video:** _coming soon_
 
 **In one line:** type what kind of arena you want, and an agent harness designs it, checks it, playtests it with bots over 16 matches, fixes what the numbers say is broken, and hands you a playable link once you approve it.
