@@ -35,7 +35,7 @@
       <span class="keys" style="align-self:center">Bots:</span>
       <button data-n="1">1</button><button data-n="2">2</button><button data-n="3" class="on">3</button>
     </div>
-    <div class="row"><button class="primary" id="start">Start</button><a class="btn" href="/">Back to the Forge</a></div>
+    <div class="row"><button class="primary" id="start">Start</button><button id="watch">Watch bots</button><a class="btn" href="/">Back to the Forge</a></div>
     <p class="keys">Move: WASD or arrows · Throw: Space or J · Dash: Shift or K<br>You throw the way you face. First to the win score, or most kills after 3 minutes.</p>
   </div>
 </div>
@@ -47,7 +47,7 @@ import { makeBrain, think, STYLES } from '/lib/bots.mjs';
 import { validateArena } from '/lib/validate.mjs';
 
 const COLORS = ['#4fb8ff', '#ff4444', '#50e878', '#ffb833'];
-const NAMES = ['YOU', 'BOT 1', 'BOT 2', 'BOT 3'];
+let NAMES = ['YOU', 'BOT 1', 'BOT 2', 'BOT 3'];
 const PU = { aegis: ['#5599ff', 'SHIELD'], ares: ['#ff6a2a', 'FURY'], ambrosia: ['#44dd88', 'HEAL'], longbow: ['#ffdd00', 'LONGBOW'] };
 const TIME_LIMIT = 180 * 60, COUNTDOWN = 180;
 const $ = (id) => document.getElementById(id);
@@ -56,6 +56,9 @@ const $ = (id) => document.getElementById(id);
 let arena = sanitizeArena(DEFAULT_ARENA).arena;
 const m0 = location.hash.match(/arena=([\w-]+)/);
 if (m0) { try { arena = decodeArena(m0[1]); } catch { $('warn').hidden = false; $('warn').textContent = 'This arena link could not be read, so the default arena is loaded.'; } }
+// Optional link params: &to=N sets the win score (3-15), &watch=1 starts a bots-only match.
+const toN = +(location.hash.match(/[#&]to=(\d+)/) || [])[1];
+if (toN) arena.rules.winScore = Math.max(3, Math.min(15, toN));
 const v = validateArena(arena);
 if (!v.ok) { $('warn').hidden = false; $('warn').textContent = `Warning: this arena failed the layout check (${v.errors[0]}).`; }
 document.title = `${arena.name} · Arena Forge`;
@@ -75,36 +78,40 @@ addEventListener('keyup', (e) => { const k = keyOf(e); if (k) held.delete(k); })
 addEventListener('blur', () => held.clear());
 
 let game = null, fx = [];
-function start() {
-  const n = bots + 1;
+function start(watch = false) {
+  const n = watch ? 4 : bots + 1;
+  NAMES = watch ? ['BOT 1', 'BOT 2', 'BOT 3', 'BOT 4'] : ['YOU', 'BOT 1', 'BOT 2', 'BOT 3'];
   const match = makeMatch(arena, n, (Math.random() * 1e9) | 0);
   const r = rng((Math.random() * 1e9) | 0);
-  game = { match, brains: match.players.map((_, i) => (i ? makeBrain(STYLES[(i - 1) % STYLES.length], r) : null)), countdown: COUNTDOWN, tick: 0, over: null };
+  // Watching: every slot is a bot and there's no 3-minute cap, so the match runs to the win score.
+  game = { watch, match, brains: match.players.map((_, i) => (watch || i ? makeBrain(STYLES[(watch ? i : i - 1) % STYLES.length], r) : null)), countdown: COUNTDOWN, tick: 0, over: null };
   fx = []; $('ov').hidden = true; $('cv').focus();
 }
-$('start').onclick = start;
+$('start').onclick = () => start(game?.watch);
+$('watch').onclick = () => start(true);
+if (/[#&]watch=1/.test(location.hash)) start(true);
 
 function update() {
   const g = game; if (!g || g.over) return;
   if (g.countdown > 0) { g.countdown--; return; }
   const m = g.match, me = m.players[0];
   const on = (k) => held.has(k) || tapped.has(k);
-  Object.assign(me.keys, { up: on('up'), down: on('down'), left: on('left'), right: on('right'), shoot: on('shoot'), dash: on('dash'), aim: undefined });
+  if (!g.watch) Object.assign(me.keys, { up: on('up'), down: on('down'), left: on('left'), right: on('right'), shoot: on('shoot'), dash: on('dash'), aim: undefined });
   tapped.clear();
-  m.players.forEach((p, i) => { if (i) think(g.brains[i], p, m, grid); });
+  m.players.forEach((p, i) => { if (g.brains[i]) think(g.brains[i], p, m, grid); });
   for (const e of step(m)) {
     if (e.t === 'death') { const p = m.players[e.victim - 1]; burst(p.x, p.y, COLORS[e.victim - 1]); fx.push({ text: `${NAMES[e.killer - 1]} took down ${NAMES[e.victim - 1]}`, color: COLORS[e.killer - 1], life: 150 }); }
     if (e.t === 'pickup') { const p = m.players[e.id - 1]; fx.push({ x: p.x, y: p.y - 24, float: PU[e.type][1], color: PU[e.type][0], life: 50 }); }
   }
   g.tick++;
   if (m.status === 'gameover') g.over = m.players[m.winner - 1];
-  else if (g.tick >= TIME_LIMIT) { const s = [...m.players].sort((a, b) => b.score - a.score); g.over = s[0].score > s[1].score ? s[0] : 'draw'; }
+  else if (!g.watch && g.tick >= TIME_LIMIT) { const s = [...m.players].sort((a, b) => b.score - a.score); g.over = s[0].score > s[1].score ? s[0] : 'draw'; }
   if (g.over) setTimeout(showEnd, 900);
 }
 function burst(x, y, color) { for (let i = 0; i < 18; i++) { const a = Math.random() * 6.283, s = 1 + Math.random() * 3; fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, color, life: 30, spark: true }); } }
 function showEnd() {
   const w = game.over;
-  $('title').textContent = w === 'draw' ? 'Draw' : w.id === 1 ? 'You win' : `${NAMES[w.id - 1]} wins`;
+  $('title').textContent = w === 'draw' ? 'Draw' : w.id === 1 && !game.watch ? 'You win' : `${NAMES[w.id - 1]} wins`;
   $('desc').textContent = `Score: ${game.match.players.map((p, i) => `${NAMES[i]} ${p.score}`).join(' · ')}`;
   $('start').textContent = 'Play again'; $('ov').hidden = false;
 }
@@ -141,10 +148,10 @@ function draw() {
     // HUD
     c.textAlign = 'left'; c.font = '700 15px "JetBrains Mono"';
     let x = 14; m.players.forEach((p, i) => { c.fillStyle = COLORS[i]; const s = `${NAMES[i]} ${p.score}`; c.fillText(s, x, 24); x += c.measureText(s).width + 22; });
-    const left = Math.max(0, TIME_LIMIT - g.tick) / 60;
+    const left = (g.watch ? g.tick : Math.max(0, TIME_LIMIT - g.tick)) / 60; // watching: show elapsed time
     c.textAlign = 'right'; c.fillStyle = '#e8d4a0'; c.fillText(`${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} · first to ${arena.rules.winScore}`, W - 14, 24);
     const me = m.players[0];
-    if (!me.alive) { c.textAlign = 'center'; c.fillStyle = '#e8d4a0'; c.font = '700 20px "JetBrains Mono"'; c.fillText(`Respawning in ${Math.ceil(me.respawnTimer / 60)}`, W / 2, H / 2 + 60); }
+    if (!g.watch && !me.alive) { c.textAlign = 'center'; c.fillStyle = '#e8d4a0'; c.font = '700 20px "JetBrains Mono"'; c.fillText(`Respawning in ${Math.ceil(me.respawnTimer / 60)}`, W / 2, H / 2 + 60); }
     if (g.countdown > 0) { c.textAlign = 'center'; c.fillStyle = '#c8a85a'; c.font = '700 96px Cinzel'; c.fillText(Math.ceil(g.countdown / 60), W / 2, H / 2 + 30); }
   }
   let ty = 50;
